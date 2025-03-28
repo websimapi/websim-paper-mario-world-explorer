@@ -211,15 +211,20 @@ export class World {
     // Add to scene
     this.scene.add(character);
     
+    console.log(`Added character for ${username} (${clientId})`);
+    
     return character;
   }
   
   removePlayerCharacter(clientId) {
     if (this.playerCharacters[clientId]) {
+      console.log(`Removing character for ${clientId}`);
       this.scene.remove(this.playerCharacters[clientId]);
       delete this.playerSprites[clientId];
       delete this.playerCharacters[clientId];
       delete this.playerLabels[clientId];
+    } else {
+      console.log(`Attempted to remove non-existent character ${clientId}`);
     }
   }
   
@@ -228,29 +233,40 @@ export class World {
       this.playerCharacters[clientId].position.x = position.x;
       this.playerCharacters[clientId].position.z = position.z;
       
-      // Ensure the sprite always faces the camera
-      if (this.playerSprites[clientId]) {
-        this.playerSprites[clientId].material.rotation = 0;
+      if (position.rotation !== undefined) {
+        this.playerCharacters[clientId].rotation.y = position.rotation;
+      }
+      
+      if (this.playerLabels[clientId]) {
+        this.playerLabels[clientId].quaternion.copy(this.camera.quaternion);
       }
     }
   }
   
   followPlayer(character) {
-    // Position camera behind and above the player
-    this.camera.position.x = character.position.x - Math.sin(character.rotation.y) * config.CAMERA_DISTANCE;
-    this.camera.position.z = character.position.z - Math.cos(character.rotation.y) * config.CAMERA_DISTANCE;
-    this.camera.position.y = config.CAMERA_HEIGHT;
+    if (!character) return;
     
-    // Look at the player
-    this.camera.lookAt(
-      character.position.x, 
-      character.position.y + 5, 
+    const targetPosition = new THREE.Vector3();
+    const cameraOffset = new THREE.Vector3();
+    
+    cameraOffset.set(0, config.CAMERA_HEIGHT, config.CAMERA_DISTANCE);
+    
+    const rotationQuaternion = new THREE.Quaternion().setFromEuler(character.rotation);
+    cameraOffset.applyQuaternion(rotationQuaternion);
+    
+    targetPosition.copy(character.position).add(cameraOffset);
+    
+    this.camera.position.lerp(targetPosition, 0.1);
+    
+    const lookAtTarget = new THREE.Vector3(
+      character.position.x,
+      character.position.y + config.CHARACTER_HEIGHT / 2,
       character.position.z
     );
+    this.camera.lookAt(lookAtTarget);
   }
   
   handleResize() {
-    // Update camera aspect ratio and renderer size
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -261,8 +277,6 @@ export class World {
     
     const delta = this.clock.getDelta();
     
-    // Render the scene
     this.renderer.render(this.scene, this.camera);
   }
 }
-

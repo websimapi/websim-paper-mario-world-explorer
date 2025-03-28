@@ -1,3 +1,5 @@
+import { config } from './config.js';
+
 export class MultiplayerManager {
   constructor(world) {
     this.world = world;
@@ -7,141 +9,167 @@ export class MultiplayerManager {
     this.playerList = document.getElementById('player-list');
     this.playersContainer = document.getElementById('players');
     this.keys = {};
-    
+    this.movementInterval = null; // Add a variable to hold the interval ID
+
     this.initialize();
   }
-  
+
   async initialize() {
     await this.room.initialize();
     this.playerId = this.room.clientId;
-    
+
     // Set up subscribers for room state and presence updates
     this.setupSubscribers();
-    
+
     // Set up keyboard input for movement
-    this.setupInputHandlers();
-    
+    this.setupInputHandlers(); // Keep keyboard listeners active
+
     // Listen for character creation completion
     window.addEventListener('character-ready', (event) => {
       this.onCharacterReady(event.detail.image);
     });
   }
-  
+
   setupSubscribers() {
     // Subscribe to presence updates (player positions)
     this.room.subscribePresence((presence) => {
       this.updatePlayerPositions(presence);
       this.updatePlayerList();
     });
-    
+
     // Subscribe to room state updates (world objects)
     this.room.subscribeRoomState((roomState) => {
       this.updateWorldObjects(roomState);
     });
-    
+
     // Subscribe to presence update requests
     this.room.subscribePresenceUpdateRequests((updateRequest, fromClientId) => {
       this.handlePresenceUpdateRequest(updateRequest, fromClientId);
     });
   }
-  
+
   setupInputHandlers() {
     // Keyboard event listeners for player movement
     window.addEventListener('keydown', (e) => {
       this.keys[e.key.toLowerCase()] = true;
     });
-    
+
     window.addEventListener('keyup', (e) => {
       this.keys[e.key.toLowerCase()] = false;
     });
-    
-    // Game loop for movement
-    setInterval(() => this.processPlayerMovement(), 16); // ~60fps
+
+    // Game loop for movement - REMOVE from here
+    // setInterval(() => this.processPlayerMovement(), 16); // ~60fps
   }
-  
+
   onCharacterReady(characterImage) {
     // Get user info
     const { username, avatarUrl } = this.room.peers[this.playerId];
-    
+
     // Initialize player's starting position
     const initialPosition = {
-      x: (Math.random() - 0.5) * 100, // Random starting position near center
+      x: (Math.random() - 0.5) * (config.WORLD_SIZE / 2), // Use config here
       y: 0,
-      z: (Math.random() - 0.5) * 100,
+      z: (Math.random() - 0.5) * (config.WORLD_SIZE / 2), // Use config here
       rotation: 0,
       characterImage: characterImage
     };
-    
+
     // Create player character in the world
     this.playerCharacter = this.world.addPlayerCharacter(
-      this.playerId, 
-      characterImage, 
+      this.playerId,
+      characterImage,
       username
     );
-    
+
     // Update character position to initial position
     this.world.updatePlayerPosition(this.playerId, initialPosition);
-    
+
     // Broadcast player presence to other players
     this.room.updatePresence(initialPosition);
-    
+
     // Show player list
     this.playerList.classList.remove('hidden');
-  }
-  
-  processPlayerMovement() {
-    if (!this.playerCharacter) return;
+
+    // Start the movement processing loop ONLY after character is ready
+    if (!this.movementInterval) {
+      this.movementInterval = setInterval(() => this.processPlayerMovement(), 16); // ~60fps
+    }
     
+    // Initial camera follow
+    this.world.followPlayer(this.playerCharacter);
+  }
+
+  processPlayerMovement() {
+    // Ensure config is loaded and player exists before processing movement
+    if (!this.playerCharacter || !config) return;
+
     let moved = false;
     let newX = this.playerCharacter.position.x;
     let newZ = this.playerCharacter.position.z;
-    let rotation = this.room.presence[this.playerId]?.rotation || 0;
-    
-    // Calculate new position based on keys pressed
+    // Use current presence rotation if available, otherwise keep current character rotation
+    let rotation = this.room.presence[this.playerId]?.rotation ?? this.playerCharacter.rotation.y;
+    let targetRotation = rotation; // Store the target rotation based on input
+
+    // Calculate new position and target rotation based on keys pressed
     if (this.keys['w'] || this.keys['arrowup']) {
       newZ -= config.MOVEMENT_SPEED;
-      rotation = Math.PI;
+      targetRotation = Math.PI; // Facing away from camera (forward)
       moved = true;
     }
     if (this.keys['s'] || this.keys['arrowdown']) {
       newZ += config.MOVEMENT_SPEED;
-      rotation = 0;
+      targetRotation = 0; // Facing towards camera (backward)
       moved = true;
     }
     if (this.keys['a'] || this.keys['arrowleft']) {
       newX -= config.MOVEMENT_SPEED;
-      rotation = Math.PI / 2;
+      targetRotation = Math.PI / 2; // Facing left
       moved = true;
     }
     if (this.keys['d'] || this.keys['arrowright']) {
       newX += config.MOVEMENT_SPEED;
-      rotation = -Math.PI / 2;
+      targetRotation = -Math.PI / 2; // Facing right
       moved = true;
     }
     
+    // Diagonal movement adjustments (optional, can be refined)
+    const diagonalFactor = (this.keys['w'] || this.keys['s'] || this.keys['arrowup'] || this.keys['arrowdown']) && 
+                           (this.keys['a'] || this.keys['d'] || this.keys['arrowleft'] || this.keys['arrowright'])
+                           ? Math.sqrt(0.5) : 1;
+
     // If player moved, update position locally and broadcast to others
     if (moved) {
+       const dx = newX - this.playerCharacter.position.x;
+       const dz = newZ - this.playerCharacter.position.z;
+
+       newX = this.playerCharacter.position.x + dx * diagonalFactor;
+       newZ = this.playerCharacter.position.z + dz * diagonalFactor;
+
       // Constrain movement to world boundaries
-      newX = Math.max(Math.min(newX, config.WORLD_SIZE/2 - 10), -config.WORLD_SIZE/2 + 10);
-      newZ = Math.max(Math.min(newZ, config.WORLD_SIZE/2 - 10), -config.WORLD_SIZE/2 + 10);
-      
+      const halfWorldSize = config.WORLD_SIZE / 2;
+      const characterMargin = 5; // Keep character slightly away from edge
+      newX = Math.max(Math.min(newX, halfWorldSize - characterMargin), -halfWorldSize + characterMargin);
+      newZ = Math.max(Math.min(newZ, halfWorldSize - characterMargin), -halfWorldSize + characterMargin);
+
       // Update local character position
       this.playerCharacter.position.x = newX;
       this.playerCharacter.position.z = newZ;
-      this.playerCharacter.rotation.y = rotation;
-      
-      // Broadcast position update to other players
+      // Update local character rotation smoothly (optional, for visual feedback)
+       this.playerCharacter.rotation.y = targetRotation; // Direct set for now
+
+      // Broadcast position and rotation update to other players
       this.room.updatePresence({
         x: newX,
         z: newZ,
-        rotation: rotation
+        rotation: targetRotation // Send target rotation
       });
-      
+
       // Update camera to follow player
       this.world.followPlayer(this.playerCharacter);
     }
   }
-  
+
   updatePlayerPositions(presence) {
     // Update all players' positions
     for (const clientId in presence) {
@@ -167,12 +195,13 @@ export class MultiplayerManager {
     
     // Remove disconnected players
     for (const clientId in this.world.playerCharacters) {
-      if (!presence[clientId] && clientId !== this.playerId) {
-        this.world.removePlayerCharacter(clientId);
-      }
+       // Check if player is still in presence data OR if it's the local player
+       if (!presence[clientId] && clientId !== this.playerId) {
+         this.world.removePlayerCharacter(clientId);
+       }
     }
   }
-  
+
   updateWorldObjects(roomState) {
     // Update world objects based on room state
     if (roomState.objectPositions) {
@@ -193,7 +222,7 @@ export class MultiplayerManager {
       }
     }
   }
-  
+
   handlePresenceUpdateRequest(updateRequest, fromClientId) {
     // Handle requests from other players to update our presence
     // For example, if another player's action affects our character
@@ -215,7 +244,7 @@ export class MultiplayerManager {
       this.room.updatePresence(newPosition);
     }
   }
-  
+
   updatePlayerList() {
     // Clear player list
     this.playersContainer.innerHTML = '';
@@ -242,4 +271,3 @@ export class MultiplayerManager {
     }
   }
 }
-
