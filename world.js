@@ -1,11 +1,22 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { config } from './config.js';
 
 export class World {
   constructor() {
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+    
+    // Calculate Orthographic Camera parameters based on desired view size
+    const aspect = window.innerWidth / window.innerHeight;
+    const frustumSize = config.CAMERA_FRUSTUM_SIZE; // Use a config value for view size
+    this.camera = new THREE.OrthographicCamera(
+      frustumSize * aspect / -2, 
+      frustumSize * aspect / 2, 
+      frustumSize / 2, 
+      frustumSize / -2, 
+      1, // Near clipping plane
+      2000 // Far clipping plane - increase if needed
+    );
+
     this.renderer = new THREE.WebGLRenderer({
       canvas: document.getElementById('game-canvas'),
       antialias: true
@@ -15,7 +26,8 @@ export class World {
     this.playerSprites = {};
     this.playerCharacters = {};
     this.playerLabels = {};
-    this.objectSprites = {};
+    this.objectSprites = {}; // Keep for potential future sprite-based objects
+    this.worldObjects = []; // Store references to simple meshes if needed
     
     this.initialize();
   }
@@ -23,12 +35,15 @@ export class World {
   initialize() {
     // Setup renderer
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setClearColor(config.SKY_COLOR);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.setClearColor(config.SKY_COLOR); // Keep sky color for background
+    // Disable shadows for 2D
+    this.renderer.shadowMap.enabled = false; 
     
-    // Setup camera
-    this.camera.position.set(0, config.CAMERA_HEIGHT, config.CAMERA_DISTANCE);
-    this.camera.lookAt(0, 0, 0);
+    // Setup camera position for top-down view
+    this.camera.position.set(0, config.CAMERA_HEIGHT_2D, 0); // Position camera directly above
+    this.camera.lookAt(0, 0, 0); // Look down at the center of the scene
+    this.camera.zoom = config.CAMERA_ZOOM; // Adjust zoom level
+    this.camera.updateProjectionMatrix(); // Apply zoom changes
     
     // Add lighting
     this.setupLighting();
@@ -36,7 +51,7 @@ export class World {
     // Create ground
     this.createGround();
     
-    // Add some objects to the world
+    // Add some objects to the world (simplified for 2D)
     this.createWorldObjects();
     
     // Handle window resize
@@ -47,45 +62,26 @@ export class World {
   }
   
   setupLighting() {
-    // Main directional light (sunlight)
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    directionalLight.position.set(100, 100, 50);
-    directionalLight.castShadow = true;
-    
-    // Configure shadow properties
-    directionalLight.shadow.mapSize.width = 2048;
-    directionalLight.shadow.mapSize.height = 2048;
-    directionalLight.shadow.camera.near = 0.5;
-    directionalLight.shadow.camera.far = 500;
-    directionalLight.shadow.camera.left = -200;
-    directionalLight.shadow.camera.right = 200;
-    directionalLight.shadow.camera.top = 200;
-    directionalLight.shadow.camera.bottom = -200;
-    
-    this.scene.add(directionalLight);
-    
-    // Ambient light for overall illumination
-    const ambientLight = new THREE.AmbientLight(0xcccccc, 0.4);
+    // Use simpler lighting for 2D - Hemisphere or Ambient
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.0); // Full brightness ambient
     this.scene.add(ambientLight);
   }
   
   createGround() {
-    // Create a large ground plane
+    // Keep the ground plane, it defines the play area visually
     const groundGeometry = new THREE.PlaneGeometry(config.WORLD_SIZE, config.WORLD_SIZE);
     const groundMaterial = new THREE.MeshStandardMaterial({ 
-      color: 0x7cfc00,
-      roughness: 0.8,
-      metalness: 0.2
+      color: config.GROUND_COLOR_2D, // Use a 2D ground color
     });
     
     const ground = new THREE.Mesh(groundGeometry, groundMaterial);
     ground.rotation.x = -Math.PI / 2; // Rotate to be horizontal
-    ground.receiveShadow = true;
+    ground.position.y = -0.1; // Place slightly below characters/objects
     this.scene.add(ground);
   }
   
   createWorldObjects() {
-    // Add random trees, rocks, flowers from the config
+    // Simplify objects for a 2D view, using planes or simple shapes
     config.OBJECTS.forEach(objectType => {
       for (let i = 0; i < objectType.count; i++) {
         this.createWorldObject(objectType.type);
@@ -94,127 +90,111 @@ export class World {
   }
   
   createWorldObject(type) {
-    let material, geometry, scale;
+    let material, geometry;
     const position = new THREE.Vector3(
       (Math.random() - 0.5) * (config.WORLD_SIZE - 20),
-      0,
+      0, // Set Y position to 0 for 2D placement
       (Math.random() - 0.5) * (config.WORLD_SIZE - 20)
     );
     
-    // Create simplified objects
+    let objectMesh;
+
+    // Create simplified flat objects or use sprites later
     switch (type) {
       case 'tree':
-        // Tree trunk
-        geometry = new THREE.CylinderGeometry(1, 1.5, 8, 8);
-        material = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
-        const trunk = new THREE.Mesh(geometry, material);
-        trunk.position.copy(position);
-        trunk.position.y = 4;
-        trunk.castShadow = true;
-        this.scene.add(trunk);
-        
-        // Tree leaves
-        geometry = new THREE.ConeGeometry(5, 12, 8);
-        material = new THREE.MeshStandardMaterial({ color: 0x228B22 });
-        const leaves = new THREE.Mesh(geometry, material);
-        leaves.position.copy(position);
-        leaves.position.y = 14;
-        leaves.castShadow = true;
-        this.scene.add(leaves);
+        geometry = new THREE.CircleGeometry(4, 32); // Simple circle for tree top
+        material = new THREE.MeshBasicMaterial({ color: 0x228B22 }); // Basic material
+        objectMesh = new THREE.Mesh(geometry, material);
+        objectMesh.rotation.x = -Math.PI / 2; // Lay flat on the ground
+        objectMesh.position.copy(position);
+        objectMesh.position.y = 0; // Ensure it's flat
         break;
         
       case 'rock':
-        geometry = new THREE.DodecahedronGeometry(Math.random() * 3 + 1);
-        material = new THREE.MeshStandardMaterial({ 
-          color: 0x808080,
-          roughness: 0.8 
-        });
-        const rock = new THREE.Mesh(geometry, material);
-        rock.position.copy(position);
-        rock.position.y = geometry.parameters.radius;
-        rock.rotation.set(
-          Math.random() * Math.PI,
-          Math.random() * Math.PI,
-          Math.random() * Math.PI
-        );
-        rock.castShadow = true;
-        this.scene.add(rock);
+        geometry = new THREE.CircleGeometry(Math.random() * 2 + 1, 6); // Hexagonal rock
+        material = new THREE.MeshBasicMaterial({ color: 0x808080 });
+        objectMesh = new THREE.Mesh(geometry, material);
+        objectMesh.rotation.x = -Math.PI / 2; // Lay flat
+        objectMesh.position.copy(position);
+        objectMesh.position.y = 0; 
         break;
         
       case 'flower':
-        // Stem
-        geometry = new THREE.CylinderGeometry(0.1, 0.1, 3, 8);
-        material = new THREE.MeshStandardMaterial({ color: 0x228B22 });
-        const stem = new THREE.Mesh(geometry, material);
-        stem.position.copy(position);
-        stem.position.y = 1.5;
-        this.scene.add(stem);
-        
-        // Flower head
-        const colors = [0xFF1493, 0xFFFF00, 0xFF4500, 0x9400D3, 0x00FFFF];
-        geometry = new THREE.SphereGeometry(0.7, 8, 8);
-        material = new THREE.MeshStandardMaterial({ 
-          color: colors[Math.floor(Math.random() * colors.length)],
-          emissive: 0x111111
-        });
-        const flowerHead = new THREE.Mesh(geometry, material);
-        flowerHead.position.copy(position);
-        flowerHead.position.y = 3.2;
-        flowerHead.castShadow = true;
-        this.scene.add(flowerHead);
+         geometry = new THREE.CircleGeometry(0.7, 16);
+         const colors = [0xFF1493, 0xFFFF00, 0xFF4500, 0x9400D3, 0x00FFFF];
+         material = new THREE.MeshBasicMaterial({ 
+           color: colors[Math.floor(Math.random() * colors.length)]
+         });
+         objectMesh = new THREE.Mesh(geometry, material);
+         objectMesh.rotation.x = -Math.PI / 2; // Lay flat
+         objectMesh.position.copy(position);
+         objectMesh.position.y = 0;
         break;
+        
+      default:
+        return; // Don't add unknown types
+    }
+    
+    if (objectMesh) {
+       this.scene.add(objectMesh);
+       this.worldObjects.push(objectMesh); // Keep track if needed
     }
   }
   
   addPlayerCharacter(clientId, characterImageUrl, username) {
-    // Create a sprite for the player from their generated image
+    // Create a sprite for the player
     const texture = new THREE.TextureLoader().load(
       characterImageUrl,
-      // Optional: Add onLoad and onError callbacks for debugging
       () => console.log(`Texture loaded for ${username}`),
       (err) => console.error(`Error loading texture for ${username}:`, err)
     );
     
-    // Ensure filtering is appropriate for pixel art/sprites
     texture.magFilter = THREE.NearestFilter;
     texture.minFilter = THREE.NearestFilter;
     
     const material = new THREE.SpriteMaterial({ 
       map: texture,
       transparent: true,
-      alphaTest: 0.5, // Discard pixels with alpha < 0.5
-      // Optional: Add depthWrite: false if transparency sorting issues occur
-      // depthWrite: false, 
+      alphaTest: 0.5, 
+      rotation: 0, // Sprites face camera by default, rotation handled by group
+      sizeAttenuation: true, // Ensure size is consistent regardless of zoom
     });
     
     const sprite = new THREE.Sprite(material);
-    // Scale the sprite based on CHARACTER_HEIGHT directly
-    sprite.scale.set(config.CHARACTER_HEIGHT, config.CHARACTER_HEIGHT, 1); 
-    sprite.position.y = config.CHARACTER_HEIGHT / 2; // Center the sprite vertically
+    // Scale the sprite based on desired visual size in the 2D world
+    const spriteScale = config.CHARACTER_SPRITE_SIZE_2D; 
+    sprite.scale.set(spriteScale, spriteScale, 1); 
+    sprite.position.y = 0; // Place sprite flat on the ground plane (Y=0)
     
-    // Create a group to hold the sprite and label
+    // Create a group to hold the sprite and label, allowing independent rotation
     const character = new THREE.Group();
     character.add(sprite);
     
-    // Add name label above character
+    // Add name label - keep this as it billboards
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 64;
+    const labelHeight = 64;
+    const labelWidth = 256; // Keep power of 2 if possible
+    canvas.width = labelWidth;
+    canvas.height = labelHeight;
     const context = canvas.getContext('2d');
-    context.font = '24px Arial';
-    context.fillStyle = 'white';
+    context.font = '30px Arial'; // Adjust font size as needed
+    context.fillStyle = 'black'; // Black text for better visibility on light background
     context.textAlign = 'center';
-    context.fillText(username, 128, 32);
+    context.fillText(username, labelWidth / 2, labelHeight / 2 + 10); // Center text
     
     const labelTexture = new THREE.CanvasTexture(canvas);
     const labelMaterial = new THREE.SpriteMaterial({ 
       map: labelTexture,
-      transparent: true
+      transparent: true,
+      sizeAttenuation: true
     });
     
     const label = new THREE.Sprite(labelMaterial);
-    label.position.y = config.CHARACTER_HEIGHT + 5;
-    label.scale.set(10, 2.5, 1);
+    // Position label above the character sprite
+    label.position.y = config.PLAYER_NAME_OFFSET_Y_2D; 
+    // Adjust label scale based on text size and desired appearance
+    const labelScale = 15; 
+    label.scale.set(labelScale * (labelWidth / labelHeight), labelScale, 1);
     character.add(label);
     
     // Store references
@@ -222,7 +202,7 @@ export class World {
     this.playerCharacters[clientId] = character;
     this.playerLabels[clientId] = label;
     
-    // Add to scene
+    // Add character group to scene
     this.scene.add(character);
     
     console.log(`Added character for ${username} (${clientId})`);
@@ -244,46 +224,41 @@ export class World {
   
   updatePlayerPosition(clientId, position) {
     if (this.playerCharacters[clientId]) {
-      this.playerCharacters[clientId].position.x = position.x;
-      this.playerCharacters[clientId].position.z = position.z;
+      const character = this.playerCharacters[clientId];
+      character.position.x = position.x;
+      character.position.z = position.z; // Keep using Z for the ground plane axis
+      character.position.y = 0; // Ensure character stays flat on Y=0 plane
       
+      // Apply rotation to the group to face movement direction
       if (position.rotation !== undefined) {
-        this.playerCharacters[clientId].rotation.y = position.rotation;
-      }
-      
-      if (this.playerLabels[clientId]) {
-        this.playerLabels[clientId].quaternion.copy(this.camera.quaternion);
+         character.rotation.y = position.rotation;
       }
     }
   }
   
   followPlayer(character) {
-    if (!character) return;
-    
-    const targetPosition = new THREE.Vector3();
-    const cameraOffset = new THREE.Vector3();
-    
-    cameraOffset.set(0, config.CAMERA_HEIGHT, config.CAMERA_DISTANCE);
-    
-    const rotationQuaternion = new THREE.Quaternion().setFromEuler(character.rotation);
-    cameraOffset.applyQuaternion(rotationQuaternion);
-    
-    targetPosition.copy(character.position).add(cameraOffset);
-    
-    this.camera.position.lerp(targetPosition, 0.1);
-    
-    const lookAtTarget = new THREE.Vector3(
-      character.position.x,
-      character.position.y + config.CHARACTER_HEIGHT / 2,
-      character.position.z
-    );
-    this.camera.lookAt(lookAtTarget);
+     if (!character) return;
+     
+     const targetPosition = new THREE.Vector3(
+       character.position.x,
+       this.camera.position.y, 
+       character.position.z
+     );
+     
+     this.camera.position.lerp(targetPosition, 0.1);
   }
   
   handleResize() {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+     const aspect = window.innerWidth / window.innerHeight;
+     const frustumSize = config.CAMERA_FRUSTUM_SIZE;
+     
+     this.camera.left = frustumSize * aspect / -2;
+     this.camera.right = frustumSize * aspect / 2;
+     this.camera.top = frustumSize / 2;
+     this.camera.bottom = frustumSize / -2;
+     
+     this.camera.updateProjectionMatrix();
+     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
   
   animate() {

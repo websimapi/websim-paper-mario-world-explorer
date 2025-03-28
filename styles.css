@@ -48,6 +48,7 @@ body, html {
   width: 80%;
   max-width: 500px;
   text-align: center;
+  z-index: 10; /* Ensure creator is above canvas */
 }
 
 #character-prompt {
@@ -102,6 +103,7 @@ button:hover {
   padding: 10px;
   border-radius: 5px;
   max-width: 200px;
+  z-index: 5; /* Ensure player list is above canvas */
 }
 
 .player-item {
@@ -120,4 +122,3 @@ button:hover {
 .hidden {
   display: none !important;
 }
-

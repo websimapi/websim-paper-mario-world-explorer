@@ -108,28 +108,30 @@ export class MultiplayerManager {
     let newX = this.playerCharacter.position.x;
     let newZ = this.playerCharacter.position.z;
     // Use current presence rotation if available, otherwise keep current character rotation
+    // Rotation now affects the Group's Y rotation in world.js
     let rotation = this.room.presence[this.playerId]?.rotation ?? this.playerCharacter.rotation.y;
     let targetRotation = rotation; // Store the target rotation based on input
 
     // Calculate new position and target rotation based on keys pressed
+    // Movement logic remains the same (X/Z plane corresponds to 2D X/Y screen)
     if (this.keys['w'] || this.keys['arrowup']) {
       newZ -= config.MOVEMENT_SPEED;
-      targetRotation = Math.PI; // Facing away from camera (forward)
+      targetRotation = Math.PI; // Pointing "up" (negative Z)
       moved = true;
     }
     if (this.keys['s'] || this.keys['arrowdown']) {
       newZ += config.MOVEMENT_SPEED;
-      targetRotation = 0; // Facing towards camera (backward)
+      targetRotation = 0; // Pointing "down" (positive Z)
       moved = true;
     }
     if (this.keys['a'] || this.keys['arrowleft']) {
       newX -= config.MOVEMENT_SPEED;
-      targetRotation = Math.PI / 2; // Facing left
+      targetRotation = Math.PI / 2; // Pointing "left" (negative X)
       moved = true;
     }
     if (this.keys['d'] || this.keys['arrowright']) {
       newX += config.MOVEMENT_SPEED;
-      targetRotation = -Math.PI / 2; // Facing right
+      targetRotation = -Math.PI / 2; // Pointing "right" (positive X)
       moved = true;
     }
     
@@ -148,15 +150,15 @@ export class MultiplayerManager {
 
       // Constrain movement to world boundaries
       const halfWorldSize = config.WORLD_SIZE / 2;
-      const characterMargin = 5; // Keep character slightly away from edge
+      // Adjust margin based on character sprite size if needed
+      const characterMargin = config.CHARACTER_SPRITE_SIZE_2D / 2 || 5; 
       newX = Math.max(Math.min(newX, halfWorldSize - characterMargin), -halfWorldSize + characterMargin);
       newZ = Math.max(Math.min(newZ, halfWorldSize - characterMargin), -halfWorldSize + characterMargin);
 
-      // Update local character position
+      // Update local character position and rotation (applies to the Group)
       this.playerCharacter.position.x = newX;
       this.playerCharacter.position.z = newZ;
-      // Update local character rotation smoothly (optional, for visual feedback)
-       this.playerCharacter.rotation.y = targetRotation; // Direct set for now
+      this.playerCharacter.rotation.y = targetRotation; // Rotate the group
 
       // Broadcast position and rotation update to other players
       this.room.updatePresence({
@@ -165,7 +167,7 @@ export class MultiplayerManager {
         rotation: targetRotation // Send target rotation
       });
 
-      // Update camera to follow player
+      // Update camera to follow player (World's followPlayer handles the logic)
       this.world.followPlayer(this.playerCharacter);
     }
   }
