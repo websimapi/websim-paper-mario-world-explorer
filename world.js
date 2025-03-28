@@ -168,15 +168,29 @@ export class World {
   
   addPlayerCharacter(clientId, characterImageUrl, username) {
     // Create a sprite for the player from their generated image
-    const texture = new THREE.TextureLoader().load(characterImageUrl);
+    const texture = new THREE.TextureLoader().load(
+      characterImageUrl,
+      // Optional: Add onLoad and onError callbacks for debugging
+      () => console.log(`Texture loaded for ${username}`),
+      (err) => console.error(`Error loading texture for ${username}:`, err)
+    );
+    
+    // Ensure filtering is appropriate for pixel art/sprites
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    
     const material = new THREE.SpriteMaterial({ 
       map: texture,
       transparent: true,
+      alphaTest: 0.5, // Discard pixels with alpha < 0.5
+      // Optional: Add depthWrite: false if transparency sorting issues occur
+      // depthWrite: false, 
     });
     
     const sprite = new THREE.Sprite(material);
-    sprite.scale.set(10, 10, 1);
-    sprite.position.y = config.CHARACTER_HEIGHT / 2;
+    // Scale the sprite based on CHARACTER_HEIGHT directly
+    sprite.scale.set(config.CHARACTER_HEIGHT, config.CHARACTER_HEIGHT, 1); 
+    sprite.position.y = config.CHARACTER_HEIGHT / 2; // Center the sprite vertically
     
     // Create a group to hold the sprite and label
     const character = new THREE.Group();
