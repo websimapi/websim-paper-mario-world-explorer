@@ -103,43 +103,74 @@ export class CharacterManager {
   }
 
   createCharacterSprite(imageUrl) {
-    return new Promise((resolve, reject) => {
+    return new Promise(async (resolve, reject) => {
+      try {
+        // Fetch the image data
+        const response = await fetch(imageUrl);
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const blob = await response.blob();
+        
+        // Create an object URL from the blob
+        const objectURL = URL.createObjectURL(blob);
+
         const img = new Image();
-        img.crossOrigin = 'Anonymous'; // Needed for loading external images onto canvas
         img.onload = () => {
             const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
+            // Use naturalWidth/Height to ensure we get the original dimensions
+            canvas.width = img.naturalWidth; 
+            canvas.height = img.naturalHeight;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0);
 
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const data = imageData.data;
-            const tolerance = 30; // How close to white (255) to tolerate before making transparent
-            const threshold = 255 - tolerance;
+            // Release the object URL once the image is drawn
+            URL.revokeObjectURL(objectURL); 
 
-            for (let i = 0; i < data.length; i += 4) {
-                const r = data[i];
-                const g = data[i + 1];
-                const b = data[i + 2];
-                // If pixel is close to white, make it transparent
-                if (r > threshold && g > threshold && b > threshold) {
-                    data[i + 3] = 0; // Set alpha to 0 (transparent)
-                }
+            try {
+              const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const data = imageData.data;
+              // Tolerance: Higher value means more shades of white/near-white become transparent
+              const tolerance = 40; 
+              const threshold = 255 - tolerance;
+
+              for (let i = 0; i < data.length; i += 4) {
+                  const r = data[i];
+                  const g = data[i + 1];
+                  const b = data[i + 2];
+                  
+                  // If pixel is close to white, make it transparent
+                  // Check if all RGB values are above the threshold
+                  if (r > threshold && g > threshold && b > threshold) {
+                      data[i + 3] = 0; // Set alpha to 0 (transparent)
+                  }
+              }
+              
+              // Put the modified data back onto the canvas
+              ctx.putImageData(imageData, 0, 0);
+
+              // Resolve with the data URL (PNG supports transparency)
+              resolve(canvas.toDataURL('image/png'));
+            } catch (canvasError) {
+               console.error("Canvas manipulation error:", canvasError);
+               // This might happen if the canvas is tainted despite using fetch/blob, 
+               // though less likely. More likely an issue with getImageData/putImageData.
+               reject('Failed to process image data on canvas.'); 
             }
-
-            // Put the modified data back onto the canvas
-            ctx.putImageData(imageData, 0, 0);
-
-            // Resolve with the data URL (PNG supports transparency)
-            resolve(canvas.toDataURL('image/png'));
         };
         img.onerror = (error) => {
-            console.error("Error loading image for processing:", error);
-            reject('Failed to load image for background removal.');
+            console.error("Error loading image blob onto Image element:", error);
+             URL.revokeObjectURL(objectURL); // Clean up object URL on error too
+            reject('Failed to load image data for processing.');
         };
-        // Add cache-busting query param if needed, but usually CORS is the main issue
-        img.src = imageUrl;
+        
+        // Set the source to the object URL
+        img.src = objectURL;
+
+      } catch (fetchError) {
+        console.error("Error fetching image:", fetchError);
+        reject('Failed to fetch character image from the server.');
+      }
     });
   }
 }
