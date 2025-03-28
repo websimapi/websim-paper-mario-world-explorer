@@ -141,75 +141,71 @@ export class World {
     }
   }
   
-  addPlayerCharacter(clientId, characterImageUrl, username) {
-    // Create a sprite for the player
-    const texture = new THREE.TextureLoader().load(
-      characterImageUrl,
-      () => console.log(`Texture loaded for ${username}`),
-      (err) => console.error(`Error loading texture for ${username}:`, err)
+  addPlayerCharacter(clientId, characterImageUrlOrDataUrl, username) { 
+    const textureLoader = new THREE.TextureLoader();
+    const texture = textureLoader.load(
+      characterImageUrlOrDataUrl, 
+      () => console.log(`Texture loaded for ${username} (${clientId})`),
+      undefined, 
+      (err) => console.error(`Error loading texture for ${username}:`, err) 
     );
-    
+
     texture.magFilter = THREE.NearestFilter;
     texture.minFilter = THREE.NearestFilter;
-    
-    const material = new THREE.SpriteMaterial({ 
+
+    const material = new THREE.SpriteMaterial({
       map: texture,
       transparent: true,
-      alphaTest: 0.5, 
-      rotation: 0, // Sprites face camera by default, rotation handled by group
-      sizeAttenuation: true, // Ensure size is consistent regardless of zoom
+      sizeAttenuation: true, 
     });
-    
+
     const sprite = new THREE.Sprite(material);
-    // Scale the sprite based on desired visual size in the 2D world
     const spriteScale = config.CHARACTER_SPRITE_SIZE_2D; 
     sprite.scale.set(spriteScale, spriteScale, 1); 
-    sprite.position.y = 0; // Place sprite flat on the ground plane (Y=0)
-    
-    // Create a group to hold the sprite and label, allowing independent rotation
+    sprite.position.y = 0; 
+
     const character = new THREE.Group();
     character.add(sprite);
-    
-    // Add name label - keep this as it billboards
+
     const canvas = document.createElement('canvas');
     const labelHeight = 64;
-    const labelWidth = 256; // Keep power of 2 if possible
+    const labelWidth = 256; 
     canvas.width = labelWidth;
     canvas.height = labelHeight;
     const context = canvas.getContext('2d');
-    context.font = '30px Arial'; // Adjust font size as needed
-    context.fillStyle = 'black'; // Black text for better visibility on light background
+    context.font = 'bold 30px Arial'; 
+    context.fillStyle = 'rgba(0, 0, 0, 0.8)'; 
+    context.fillRect(0, 0, labelWidth, labelHeight);
+    context.fillStyle = 'white'; 
     context.textAlign = 'center';
-    context.fillText(username, labelWidth / 2, labelHeight / 2 + 10); // Center text
-    
+    context.textBaseline = 'middle'; 
+    context.fillText(username, labelWidth / 2, labelHeight / 2);
+
     const labelTexture = new THREE.CanvasTexture(canvas);
-    const labelMaterial = new THREE.SpriteMaterial({ 
+    labelTexture.needsUpdate = true;
+    const labelMaterial = new THREE.SpriteMaterial({
       map: labelTexture,
       transparent: true,
       sizeAttenuation: true
     });
-    
+
     const label = new THREE.Sprite(labelMaterial);
-    // Position label above the character sprite
     label.position.y = config.PLAYER_NAME_OFFSET_Y_2D; 
-    // Adjust label scale based on text size and desired appearance
     const labelScale = 15; 
     label.scale.set(labelScale * (labelWidth / labelHeight), labelScale, 1);
     character.add(label);
-    
-    // Store references
+
     this.playerSprites[clientId] = sprite;
     this.playerCharacters[clientId] = character;
     this.playerLabels[clientId] = label;
-    
-    // Add character group to scene
+
     this.scene.add(character);
-    
+
     console.log(`Added character for ${username} (${clientId})`);
-    
+
     return character;
   }
-  
+
   removePlayerCharacter(clientId) {
     if (this.playerCharacters[clientId]) {
       console.log(`Removing character for ${clientId}`);
@@ -221,21 +217,20 @@ export class World {
       console.log(`Attempted to remove non-existent character ${clientId}`);
     }
   }
-  
+
   updatePlayerPosition(clientId, position) {
     if (this.playerCharacters[clientId]) {
       const character = this.playerCharacters[clientId];
       character.position.x = position.x;
-      character.position.z = position.z; // Keep using Z for the ground plane axis
-      character.position.y = 0; // Ensure character stays flat on Y=0 plane
+      character.position.z = position.z; 
+      character.position.y = 0; 
       
-      // Apply rotation to the group to face movement direction
       if (position.rotation !== undefined) {
          character.rotation.y = position.rotation;
       }
     }
   }
-  
+
   followPlayer(character) {
      if (!character) return;
      
@@ -247,7 +242,7 @@ export class World {
      
      this.camera.position.lerp(targetPosition, 0.1);
   }
-  
+
   handleResize() {
      const aspect = window.innerWidth / window.innerHeight;
      const frustumSize = config.CAMERA_FRUSTUM_SIZE;
@@ -260,7 +255,7 @@ export class World {
      this.camera.updateProjectionMatrix();
      this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
-  
+
   animate() {
     requestAnimationFrame(() => this.animate());
     
